@@ -2423,434 +2423,232 @@ function updateTotal() {
 }
 
 
+
 document.addEventListener("click", function (event) {
 
-  const btn = event.target.closest("#btn-add-cart");
+    const btn = event.target.closest("#btn-add-cart");
 
-  if (!btn) {
-    return;
-  }
+    if (!btn) return;
 
+    if (!currentProduct) {
+        Swal.fire({
+            icon: "error",
+            title: "Produto não carregado",
+            text: "Não foi possível identificar o produto."
+        });
+        return;
+    }
 
-  // ==========================================
-  // 1. VERIFICA PRODUTO
-  // ==========================================
+    // 1. STATUS DO PRODUTO
+    if (String(currentProduct.status || "").toUpperCase() !== "ACTIVE") {
+        Swal.fire({
+            icon: "error",
+            title: "Produto indisponível",
+            text: `O item "${currentProduct.name}" está indisponível.`
+        });
+        return;
+    }
 
-  if (!currentProduct) {
+    // 2. SKU SELECIONADO
+    const skuIndex = currentProduct._selectedSkuIndex;
 
-    Swal.fire({
-      icon: "error",
-      title: "Produto não carregado",
-      text: "Não foi possível identificar o produto."
-    });
+    const selectedSku = Array.isArray(currentProduct.skus)
+        ? currentProduct.skus[skuIndex]
+        : null;
 
-    return;
-  }
+    if (!selectedSku) {
+        Swal.fire({
+            icon: "warning",
+            title: "Selecione um tamanho",
+            text: "Escolha um tamanho antes de adicionar à sacola."
+        });
+        return;
+    }
 
+    const stock = Number(selectedSku.stock || 0);
 
-  // ==========================================
-  // 2. STATUS DO PRODUTO
-  // ==========================================
+    if (stock <= 0) {
+        Swal.fire({
+            icon: "error",
+            title: "Tamanho indisponível",
+            text: "Esse tamanho está sem estoque."
+        });
+        return;
+    }
 
-  const productStatus =
-    String(currentProduct.status || "").toUpperCase();
+    // 3. QUANTIDADE
+    const qtyElement = document.getElementById("main-qty");
 
-  if (productStatus !== "ACTIVE") {
+    const mainQty = Math.max(
+        1,
+        parseInt(qtyElement?.value || "1", 10) || 1
+    );
 
-    Swal.fire({
-      icon: "error",
-      title: "Produto indisponível",
-      text:
-        `O item "${currentProduct.name}" está indisponível.`
-    });
+    if (mainQty > stock) {
+        Swal.fire({
+            icon: "warning",
+            title: "Estoque insuficiente",
+            text: `Disponível: ${stock} unidade(s).`
+        });
+        return;
+    }
 
-    return;
-  }
-
-
-  // ==========================================
-  // 3. GRUPOS DE ADICIONAIS
-  // ==========================================
-
-  const groups =
-    Array.isArray(currentProduct.modifiers)
-      ? currentProduct.modifiers
-      : [];
-
-
-  // ==========================================
-  // 4. VALIDA MIN / MAX
-  // ==========================================
-
-  for (const group of groups) {
-
-    const activeItems =
-      Array.isArray(group.items)
-        ? group.items.filter(
-            item =>
-              String(item.status || "").toUpperCase() === "ACTIVE"
-          )
+    // 4. GRUPOS DE ADICIONAIS
+    const groups = Array.isArray(currentProduct.modifiers)
+        ? currentProduct.modifiers
         : [];
 
+    for (const group of groups) {
 
-    if (activeItems.length === 0) {
-      continue;
+        const activeItems = (group.items || []).filter(
+            item => String(item.status || "").toUpperCase() === "ACTIVE"
+        );
+
+        if (!activeItems.length) continue;
+
+        const groupName = group.name || "";
+
+        const inputs = Array.from(
+            document.querySelectorAll(".modifier-qty")
+        ).filter(input => input.dataset.group === groupName);
+
+        const totalSelected = inputs.reduce(
+            (sum, input) => sum + (parseInt(input.value || "0", 10) || 0),
+            0
+        );
+
+        const min = Number(group.min) || 0;
+        const max = group.max == null ? 999 : Number(group.max);
+
+        if (totalSelected < min) {
+            Swal.fire({
+                icon: "warning",
+                title: "Adicionais obrigatórios",
+                text: `Selecione pelo menos ${min} item(ns) em ${groupName}.`
+            });
+            return;
+        }
+
+        if (totalSelected > max) {
+            Swal.fire({
+                icon: "error",
+                title: "Limite excedido",
+                text: `O grupo "${groupName}" permite no máximo ${max} item(ns).`
+            });
+            return;
+        }
     }
 
-
-    const groupName =
-      group.name || "";
-
-
-    const inputs =
-      document.querySelectorAll(
-        `.modifier-qty[data-group="${CSS.escape(groupName)}"]`
-      );
-
-
-    const totalSelected =
-      Array.from(inputs).reduce(
-        (sum, input) =>
-          sum + (parseInt(input.value, 10) || 0),
-        0
-      );
-
-
-    const min =
-      Number(group.min) || 0;
-
-
-    const max =
-      Number(group.max) || 999;
-
-
-    if (totalSelected < min) {
-
-      if (
-        typeof Toast !== "undefined" &&
-        Toast &&
-        typeof Toast.fire === "function"
-      ) {
-
-        Toast.fire({
-          icon: "warning",
-          title:
-            `O grupo "${groupName}" é obrigatório.`,
-          text:
-            `Selecione pelo menos ${min} item(ns).`
-        });
-
-      } else {
-
-        alert(
-          `O grupo "${groupName}" é obrigatório. Selecione pelo menos ${min} item(ns).`
-        );
-
-      }
-
-      return;
-    }
-
-
-    if (totalSelected > max) {
-
-      if (
-        typeof Toast !== "undefined" &&
-        Toast &&
-        typeof Toast.fire === "function"
-      ) {
-
-        Toast.fire({
-          icon: "error",
-          title: "Limite excedido",
-          text:
-            `O grupo "${groupName}" permite no máximo ${max} item(ns).`
-        });
-
-      } else {
-
-        alert(
-          `O grupo "${groupName}" permite no máximo ${max} item(ns).`
-        );
-
-      }
-
-      return;
-    }
-
-  }
-
-
-  // ==========================================
-  // 5. SKU
-  // ==========================================
-
-  const skuElement =
-    document.querySelector(
-      'input[name="sku-opt"]:checked'
+    // 5. PREÇO DO SKU
+    const basePrice = Number(
+        selectedSku.price ?? currentProduct.basePrice ?? 0
     );
 
-
-  if (!skuElement) {
-
-    alert("⚠️ Nenhum SKU selecionado.");
-
-    return;
-  }
-
-
-  const basePrice =
-    parseFloat(
-      skuElement.value || "0"
-    ) || 0;
-
-
-  // ==========================================
-  // 6. QUANTIDADE
-  // ==========================================
-
-  const qtyElement =
-    document.getElementById("main-qty");
-
-
-  const mainQty =
-    Math.max(
-      1,
-      parseInt(
-        qtyElement?.value || "1",
-        10
-      )
+    // 6. ATRIBUTOS
+    const flavorElement = document.querySelector(
+        'input[name="selected-flavor"]:checked'
     );
 
+    const flavor = flavorElement?.value || "";
 
-  // ==========================================
-  // 7. ATRIBUTO / SABOR
-  // ==========================================
+    // 7. ADICIONAIS
+    const selectedExtras = [];
+    let modifiersTotal = 0;
 
-  const flavorElement =
-    document.querySelector(
-      'input[name="selected-flavor"]:checked'
-    );
+    document.querySelectorAll(".modifier-qty").forEach(input => {
 
-
-  const flavor =
-    flavorElement
-      ? flavorElement.value
-      : "";
-
-
-  // ==========================================
-  // 8. ADICIONAIS
-  // ==========================================
-
-  const selectedExtras = [];
-
-  let modifiersTotal = 0;
-
-
-  document
-    .querySelectorAll(".modifier-qty")
-    .forEach(input => {
-
-      const qty =
-        parseInt(
-          input.value || "0",
-          10
+        const qty = Math.max(
+            0,
+            parseInt(input.value || "0", 10) || 0
         );
 
+        if (qty <= 0) return;
 
-      if (qty <= 0) {
-        return;
-      }
+        const groupName = input.dataset.group || "";
+        const itemName = input.dataset.name || "";
+        const price = Number(input.dataset.price || 0);
 
+        const group = groups.find(g => g.name === groupName);
 
-      const groupName =
-        input.dataset.group || "";
+        const item = group?.items?.find(i => i.name === itemName);
 
+        if (String(item?.status || "").toUpperCase() !== "ACTIVE") {
+            return;
+        }
 
-      const itemName =
-        input.dataset.name || "";
+        modifiersTotal += qty * price;
 
-
-      const price =
-        parseFloat(
-          input.dataset.price || "0"
-        ) || 0;
-
-
-      const group =
-        currentProduct.modifiers?.find(
-          g => g.name === groupName
-        );
-
-
-      const item =
-        group?.items?.find(
-          i => i.name === itemName
-        );
-
-
-      const status =
-        String(
-          item?.status || ""
-        ).toUpperCase();
-
-
-      if (status !== "ACTIVE") {
-
-        console.warn(
-          "⚠️ Adicional bloqueado:",
-          itemName,
-          status
-        );
-
-        return;
-      }
-
-
-      modifiersTotal +=
-        qty * price;
-
-
-      for (let i = 0; i < qty; i++) {
-
-        selectedExtras.push({
-          group: groupName,
-          name: itemName,
-          price: price
-        });
-
-      }
-
+        for (let i = 0; i < qty; i++) {
+            selectedExtras.push({
+                group: groupName,
+                name: itemName,
+                price: price
+            });
+        }
     });
 
+    // 8. OBSERVAÇÃO
+    const notes = document.getElementById("product-note")?.value || "";
 
-  // ==========================================
-  // 9. OBSERVAÇÃO
-  // ==========================================
+    // 9. PREÇO FINAL
+    const unitPrice = basePrice + modifiersTotal;
+    const totalPrice = unitPrice * mainQty;
 
-  const notes =
-    document.getElementById(
-      "product-note"
-    )?.value || "";
+    // 10. MONTA ITEM
+    const itemParaCarrinho = {
 
+        cartId: Date.now(),
 
-  // ==========================================
-  // 10. PREÇO
-  // ==========================================
+        productId: currentProduct.id,
 
-  const unitPrice =
-    basePrice + modifiersTotal;
+        skuId: selectedSku._id || null,
 
+        name: currentProduct.name,
 
-  const totalPrice =
-    unitPrice * mainQty;
+        size: selectedSku.name || "Padrão",
 
+        flavor: flavor,
 
-  // ==========================================
-  // 11. MONTA ITEM
-  // ==========================================
+        extras: selectedExtras,
 
-  const itemParaCarrinho = {
+        notes: notes,
 
-    cartId: Date.now(),
+        unitPrice: unitPrice,
 
-    productId:
-      currentProduct.id,
+        price: totalPrice,
 
-    name:
-      currentProduct.name,
+        quantity: mainQty
 
-    size:
-      skuElement.dataset.name || "Padrão",
+    };
 
-    flavor:
-      flavor,
+    console.log("ITEM PARA CARRINHO:", itemParaCarrinho);
 
-    extras:
-      selectedExtras,
+    // 11. GARANTE CART
+    if (!Array.isArray(cart)) {
+        cart = [];
+    }
 
-    notes:
-      notes,
+    // 12. ADICIONA
+    cart.push(itemParaCarrinho);
 
-    unitPrice:
-      unitPrice,
+    // 13. SALVA
+    localStorage.setItem("cart", JSON.stringify(cart));
 
-    price:
-      totalPrice,
+    // 14. ATUALIZA INTERFACE
+    if (typeof updateCartBadge === "function") {
+        updateCartBadge();
+    }
 
-    quantity:
-      mainQty
+    if (typeof renderCart === "function") {
+        renderCart();
+    }
 
-  };
-
-
-  console.log(
-    "🛒 ITEM PARA CARRINHO:",
-    itemParaCarrinho
-  );
-
-
-  // ==========================================
-  // 12. GARANTE QUE CART EXISTE
-  // ==========================================
-
-  if (!Array.isArray(cart)) {
-    cart = [];
-  }
-
-
-  // ==========================================
-  // 13. ADICIONA
-  // ==========================================
-
-  cart.push(
-    itemParaCarrinho
-  );
-
-
-  // ==========================================
-  // 14. LOCALSTORAGE
-  // ==========================================
-
-  localStorage.setItem(
-    "cart",
-    JSON.stringify(cart)
-  );
-
-
-  console.log(
-    "🛒 CARRINHO ATUAL:",
-    cart
-  );
-
-
-  // ==========================================
-  // 15. ATUALIZA INTERFACE
-  // ==========================================
-
-  if (typeof updateCartBadge === "function") {
-    updateCartBadge();
-  }
-
-
-  if (typeof renderCart === "function") {
-    renderCart();
-  }
-
-
-  // ==========================================
-  // 16. VAI PARA SACOLA
-  // ==========================================
-
-  if (typeof switchTab === "function") {
-    switchTab("cart");
-  }
+    // 15. ABRE SACOLA
+    if (typeof switchTab === "function") {
+        switchTab("cart");
+    }
 
 });
-
-
-
 
 // Garanta que exista um Event Listener para atualizar o carrinho quando o pagamento mudar
 document
