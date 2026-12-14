@@ -2279,100 +2279,48 @@ function renderAttributes(skuIndex) {
 // ATUALIZAR QUANTIDADE PRINCIPAL
 // ============================================================
 
-function updateQty(id, delta) {
 
-  const input =
-    document.getElementById(id);
+function updateQty(change) {
+    if (!currentProduct) return;
 
+    const qtyInput = document.getElementById("main-qty");
 
-  if (!input) return;
+    if (!qtyInput) return;
 
+    const skus = Array.isArray(currentProduct.skus)
+        ? currentProduct.skus
+        : [];
 
-  let currentValue =
-    parseInt(
-      input.value || "1",
-      10
-    );
+    const skuIndex = currentProduct._selectedSkuIndex;
 
+    const selectedSku = skuIndex >= 0
+        ? skus[skuIndex]
+        : null;
 
-  let newVal =
-    currentValue + delta;
+    // Estoque do tamanho selecionado
+    const stock = selectedSku
+        ? Number(selectedSku.stock || 0)
+        : 0;
 
-
-  if (id === "main-qty") {
-
-    const selectedSku =
-      document.querySelector(
-        'input[name="sku-opt"]:checked'
-      );
-
-
-    const maxStock =
-      selectedSku
-
-        ? parseInt(
-            selectedSku.dataset.stock || "0",
-            10
-          )
-
-        : 99;
-
-
-    if (newVal < 1) {
-      newVal = 1;
+    if (!selectedSku || stock <= 0) {
+        qtyInput.value = 1;
+        return;
     }
 
+    let currentQty = parseInt(qtyInput.value, 10) || 1;
 
-    if (
-      maxStock > 0 &&
-      newVal > maxStock
-    ) {
+    let newQty = currentQty + Number(change);
 
-      if (
-        typeof Toast !== "undefined" &&
-        Toast &&
-        typeof Toast.fire === "function"
-      ) {
+    // Quantidade mínima
+    newQty = Math.max(1, newQty);
 
-        Toast.fire({
-          icon: "warning",
-          title:
-            `Ops! Só temos ${maxStock} unidades em estoque.`
-        });
+    // Respeita o estoque
+    newQty = Math.min(stock, newQty);
 
-      } else {
+    qtyInput.value = newQty;
 
-        console.warn(
-          `Só temos ${maxStock} unidades em estoque.`
-        );
-
-      }
-
-
-      newVal =
-        maxStock;
-
-    }
-
-  } else {
-
-    if (newVal < 0) {
-      newVal = 0;
-    }
-
-  }
-
-
-  input.value =
-    newVal;
-
-
-  updateTotal();
-
+    updateTotal();
 }
-
-
-
 
 // ============================================================
 // RESETAR QUANTIDADE
