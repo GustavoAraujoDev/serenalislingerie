@@ -1844,8 +1844,11 @@ function updateStoreVisualStatus(isClosed) {
 // ============================================================
 
 
+
 function openProductDetails(product) {
     currentProduct = product;
+    currentProduct._selectedSkuIndex = -1;
+
     switchTab("details");
 
     window.scrollTo({
@@ -1855,33 +1858,23 @@ function openProductDetails(product) {
 
     const content = document.getElementById("product-details-content");
 
-    if (!content) {
-        console.error("Elemento product-details-content não encontrado.");
-        return;
-    }
+    if (!content) return;
 
-    // ==========================================
-    // IMAGENS: aceita array ou URL única
-    // ==========================================
+    const escapeHTML = (value) => String(value ?? "").replace(/[&<>"']/g, char => ({
+        "&": "&amp;",
+        "<": "&lt;",
+        ">": "&gt;",
+        '"': "&quot;",
+        "'": "&#39;"
+    })[char]);
 
-    const rawImages =
-        product.images ??
-        product.image ??
-        product.imageUrl ??
-        product.photo ??
-        "";
-
+    // IMAGENS
+    const rawImages = product.images ?? product.image ?? "";
     const images = (Array.isArray(rawImages) ? rawImages : [rawImages])
-        .filter(url => typeof url === "string" && url.trim() !== "")
-        .map(url => url.trim());
+        .filter(url => typeof url === "string" && url.trim());
 
-    let selectedImage = 0;
-
-    // ==========================================
-    // CORES: identificadas pelo nome do produto
-    // ==========================================
-
-    const colorDefinitions = [
+    // CORES PELO NOME DO PRODUTO
+    const colors = [
         { name: "Preto", hex: "#171717", terms: ["preto", "black"] },
         { name: "Branco", hex: "#FFFFFF", terms: ["branco", "white"] },
         { name: "Nude", hex: "#D8B99D", terms: ["nude", "bege"] },
@@ -1894,207 +1887,131 @@ function openProductDetails(product) {
         { name: "Cinza", hex: "#888888", terms: ["cinza", "gray", "grey"] }
     ];
 
-    const normalizedName = (product.name || "").toLowerCase();
+    const productName = (product.name || "").toLowerCase();
 
-    const detectedColor = colorDefinitions.find(color =>
-        color.terms.some(term => normalizedName.includes(term))
+    const detectedColor = colors.find(color =>
+        color.terms.some(term => productName.includes(term))
     );
 
-    const colorHTML = detectedColor
-        ? `
-            <div class="flex items-center gap-3 mt-5">
-                <span class="text-sm font-medium text-stone-600">Cor:</span>
+    const colorHTML = detectedColor ? `
+        <div class="flex items-center gap-3 mt-5">
+            <span class="text-sm text-stone-600">Cor:</span>
+            <span class="flex items-center gap-2 text-sm font-medium text-stone-800">
+                <span
+                    class="w-5 h-5 rounded-full border border-stone-300"
+                    style="background:${detectedColor.hex}"
+                ></span>
+                ${detectedColor.name}
+            </span>
+        </div>
+    ` : "";
 
-                <span class="flex items-center gap-2 text-sm text-stone-800">
-                    <span
-                        class="w-5 h-5 rounded-full border border-stone-300 shadow-sm"
-                        style="background-color: ${detectedColor.hex}"
-                    ></span>
-                    ${detectedColor.name}
-                </span>
-            </div>
-        `
-        : "";
-
-    // ==========================================
-    // GALERIA DE IMAGENS
-    // ==========================================
-
-    const galleryHTML = images.length > 0
-        ? `
-            <div class="flex flex-col gap-3">
-                <div class="flex gap-3 items-start">
-
-                    ${
-                        images.length > 1
-                            ? `
-                                <div class="flex flex-col gap-2 w-16 sm:w-20 shrink-0 max-h-[420px] overflow-y-auto pr-1">
-                                    ${images.map((url, index) => `
-                                        <button
-                                            type="button"
-                                            onclick="selectProductImage(${index})"
-                                            class="product-thumbnail border-2 rounded-lg overflow-hidden aspect-square transition-all ${
-                                                index === 0
-                                                    ? "border-[#9E7960]"
-                                                    : "border-transparent hover:border-stone-300"
-                                            }"
-                                            data-image-index="${index}"
-                                            aria-label="Ver imagem ${index + 1}"
-                                        >
-                                            <img
-                                                src="${url}"
-                                                alt="${product.name || "Produto"} - foto ${index + 1}"
-                                                class="w-full h-full object-cover"
-                                                loading="lazy"
-                                            >
-                                        </button>
-                                    `).join("")}
-                                </div>
-                            `
-                            : ""
-                    }
-
-                    <div class="flex-1 min-w-0 bg-[#F8F5F2] rounded-xl overflow-hidden">
-                        <img
-                            id="product-main-image"
-                            src="${images[0]}"
-                            alt="${product.name || "Produto"}"
-                            class="w-full aspect-square object-contain"
+    // GALERIA
+    const galleryHTML = images.length ? `
+        <div class="flex gap-3 items-start">
+            ${images.length > 1 ? `
+                <div class="flex flex-col gap-2 w-16 sm:w-20 shrink-0 max-h-[420px] overflow-y-auto">
+                    ${images.map((url, index) => `
+                        <button
+                            type="button"
+                            onclick="selectProductImage(${index})"
+                            data-image-index="${index}"
+                            class="product-thumbnail aspect-square rounded-lg overflow-hidden border-2 ${
+                                index === 0 ? "border-[#9E7960]" : "border-transparent"
+                            }"
                         >
-                    </div>
-                </div>
-            </div>
-        `
-        : `
-            <div class="w-full aspect-square rounded-xl bg-[#F8F5F2] flex flex-col items-center justify-center text-stone-400">
-                <i class="fa-regular fa-image text-4xl mb-3"></i>
-                <span class="text-sm">Imagem não disponível</span>
-            </div>
-        `;
-
-    // ==========================================
-    // TAMANHOS / SKUs
-    // ==========================================
-
-    const skus = Array.isArray(product.skus) ? product.skus : [];
-
-    const availableSkus = skus
-        .map((sku, index) => ({ ...sku, originalIndex: index }))
-        .filter(sku => Number(sku.stock || 0) > 0);
-
-    const skuHTML = availableSkus.length > 0
-        ? `
-            <div class="mt-6">
-                <div class="flex items-center justify-between mb-3">
-                    <span class="text-sm font-medium text-stone-700">Tamanho</span>
-                    <span class="text-xs text-stone-400">Selecione uma opção</span>
-                </div>
-
-                <div class="flex flex-wrap gap-2">
-                    ${availableSkus.map((sku, index) => {
-                        const size = sku.size || sku.name || "Único";
-
-                        return `
-                            <button
-                                type="button"
-                                onclick="renderAttributes(${sku.originalIndex})"
-                                class="sku-option min-w-12 px-4 py-3 border border-stone-300 rounded-lg text-sm font-medium hover:border-[#9E7960] transition-all"
-                                data-sku-index="${sku.originalIndex}"
-                                data-size="${size}"
-                                data-stock="${sku.stock}"
+                            <img
+                                src="${escapeHTML(url)}"
+                                class="w-full h-full object-cover"
+                                alt="Foto ${index + 1}"
+                                loading="lazy"
                             >
-                                ${size}
-                            </button>
-                        `;
-                    }).join("")}
+                        </button>
+                    `).join("")}
                 </div>
+            ` : ""}
+
+            <div class="flex-1 min-w-0 rounded-xl overflow-hidden bg-[#F8F5F2]">
+                <img
+                    id="product-main-image"
+                    src="${escapeHTML(images[0])}"
+                    alt="${escapeHTML(product.name)}"
+                    class="w-full aspect-square object-contain"
+                >
             </div>
-        `
-        : `
-            <p class="mt-5 text-sm text-red-600">
-                Produto indisponível no momento.
-            </p>
-        `;
+        </div>
+    ` : `
+        <div class="aspect-square rounded-xl bg-[#F8F5F2] flex items-center justify-center text-stone-400">
+            <span>Imagem não disponível</span>
+        </div>
+    `;
 
-    // ==========================================
     // MODIFICADORES
-    // ==========================================
-
     const modifierGroups = Array.isArray(product.modifiers)
         ? product.modifiers
         : [];
 
-    const modifiersHTML = modifierGroups
-        .filter(group => Array.isArray(group.items) && group.items.some(item => item.status === "ACTIVE"))
-        .map((group, groupIndex) => {
-            const activeItems = group.items.filter(item => item.status === "ACTIVE");
+    const modifiersHTML = modifierGroups.map((group, groupIndex) => {
+        const activeItems = (group.items || [])
+            .filter(item => item.status === "ACTIVE");
 
-            return `
-                <div class="mt-6 border-t border-stone-200 pt-5">
-                    <div class="flex items-center justify-between mb-3">
-                        <h3 class="font-medium text-stone-800">
-                            ${group.name || "Opções adicionais"}
-                        </h3>
+        if (!activeItems.length) return "";
 
-                        <span class="text-xs text-stone-400">
-                            ${group.min > 0 ? `Obrigatório · Mín. ${group.min}` : "Opcional"}
-                            ${group.max ? ` · Máx. ${group.max}` : ""}
-                        </span>
-                    </div>
+        return `
+            <div class="mt-6 border-t border-stone-200 pt-5">
+                <h3 class="font-medium text-stone-800 mb-3">
+                    ${escapeHTML(group.name || "Opções adicionais")}
+                </h3>
 
-                    <div class="space-y-3">
-                        ${activeItems.map((item, itemIndex) => `
-                            <div class="flex items-center justify-between gap-3">
-                                <div>
-                                    <p class="text-sm text-stone-700">${item.name}</p>
-                                    ${
-                                        Number(item.price || 0) > 0
-                                            ? `<span class="text-xs text-stone-500">+ R$ ${Number(item.price).toFixed(2).replace(".", ",")}</span>`
-                                            : ""
-                                    }
-                                </div>
-
-                                <div class="flex items-center gap-2">
-                                    <button
-                                        type="button"
-                                        onclick="updateModifierQty(${groupIndex}, ${itemIndex}, -1)"
-                                        class="w-8 h-8 rounded-full border border-stone-300 text-stone-600"
-                                    >−</button>
-
-                                    <span
-                                        id="modifier-qty-${groupIndex}-${itemIndex}"
-                                        class="w-5 text-center text-sm"
-                                    >0</span>
-
-                                    <button
-                                        type="button"
-                                        onclick="updateModifierQty(${groupIndex}, ${itemIndex}, 1)"
-                                        class="w-8 h-8 rounded-full border border-stone-300 text-stone-600"
-                                    >+</button>
-                                </div>
+                <div class="space-y-3">
+                    ${activeItems.map((item, itemIndex) => `
+                        <div class="flex items-center justify-between gap-3">
+                            <div>
+                                <p class="text-sm text-stone-700">
+                                    ${escapeHTML(item.name)}
+                                </p>
+                                <span class="text-xs text-stone-500">
+                                    + ${Number(item.price || 0).toLocaleString("pt-BR", {
+                                        style: "currency",
+                                        currency: "BRL"
+                                    })}
+                                </span>
                             </div>
-                        `).join("")}
-                    </div>
+
+                            <input
+                                type="number"
+                                min="0"
+                                max="${Number(group.max || 99)}"
+                                value="0"
+                                class="modifier-qty w-16 border border-stone-300 rounded-lg p-2 text-center"
+                                data-price="${Number(item.price || 0)}"
+                                data-group="${groupIndex}"
+                                data-item="${itemIndex}"
+                                onchange="updateTotal()"
+                            >
+                        </div>
+                    `).join("")}
                 </div>
-            `;
-        }).join("");
+            </div>
+        `;
+    }).join("");
 
-    // ==========================================
-    // CONTEÚDO PRINCIPAL
-    // ==========================================
-
+    // ESTRUTURA
     content.innerHTML = `
         <div class="space-y-6">
 
             ${galleryHTML}
 
             <div>
-                <h1 class="text-2xl font-semibold text-[#26211E] leading-tight">
-                    ${product.name || "Produto"}
+                <h1 class="text-2xl font-semibold text-[#26211E]">
+                    ${escapeHTML(product.name)}
                 </h1>
 
-                <p class="text-2xl font-semibold text-[#9E7960] mt-3">
-                    R$ ${Number(product.price || 0).toFixed(2).replace(".", ",")}
+                <p
+                    id="detail-product-price"
+                    class="text-2xl font-semibold text-[#9E7960] mt-3"
+                >
+                    R$ 0,00
                 </p>
 
                 ${colorHTML}
@@ -2105,29 +2022,36 @@ function openProductDetails(product) {
                     </h2>
 
                     <p class="text-sm text-stone-600 leading-7 whitespace-pre-line">
-                        ${product.description || "Sem descrição disponível."}
+                        ${escapeHTML(product.description || "Sem descrição disponível.")}
                     </p>
                 </div>
             </div>
 
-            ${skuHTML}
+            <div id="sku-attributes-container"></div>
 
             ${modifiersHTML}
 
-            <div class="mt-6">
+            <div class="mt-6 border-t border-stone-200 pt-5">
                 <div class="flex items-center justify-between">
                     <span class="text-sm font-medium text-stone-700">
                         Quantidade
                     </span>
 
-                    <div class="flex items-center gap-4">
+                    <div class="flex items-center gap-3">
                         <button
                             type="button"
                             onclick="updateQty(-1)"
                             class="w-9 h-9 rounded-full border border-stone-300"
                         >−</button>
 
-                        <span id="main-qty" class="font-medium">1</span>
+                        <input
+                            type="number"
+                            id="main-qty"
+                            value="1"
+                            min="1"
+                            class="w-12 text-center border-0 bg-transparent font-medium"
+                            onchange="updateTotal()"
+                        >
 
                         <button
                             type="button"
@@ -2137,18 +2061,12 @@ function openProductDetails(product) {
                     </div>
                 </div>
             </div>
-
         </div>
     `;
 
-    // ==========================================
-    // INICIALIZAÇÃO
-    // ==========================================
-
+    // TROCA DE FOTOS
     window.selectProductImage = function(index) {
         if (!images[index]) return;
-
-        selectedImage = index;
 
         const mainImage = document.getElementById("product-main-image");
 
@@ -2157,18 +2075,21 @@ function openProductDetails(product) {
         }
 
         document.querySelectorAll(".product-thumbnail").forEach(button => {
-            const isSelected = Number(button.dataset.imageIndex) === index;
+            const selected = Number(button.dataset.imageIndex) === index;
 
-            button.classList.toggle("border-[#9E7960]", isSelected);
-            button.classList.toggle("border-transparent", !isSelected);
+            button.classList.toggle("border-[#9E7960]", selected);
+            button.classList.toggle("border-transparent", !selected);
         });
     };
 
-    if (availableSkus.length > 0) {
-        renderAttributes(availableSkus[0].originalIndex);
+    // SELECIONA O PRIMEIRO TAMANHO DISPONÍVEL
+    const firstAvailableIndex = (product.skus || [])
+        .findIndex(sku => Number(sku.stock || 0) > 0);
+
+    if (firstAvailableIndex >= 0) {
+        renderAttributes(firstAvailableIndex);
     } else {
-        resetMainQty();
-        updateTotal();
+        renderAttributes(-1);
     }
 }
 
@@ -2267,134 +2188,88 @@ function updateModifierQty(
 // ATRIBUTOS DO SKU
 // ============================================================
 
+
 function renderAttributes(skuIndex) {
+    const container = document.getElementById("sku-attributes-container");
 
-  const container =
-    document.getElementById(
-      "sku-attributes-container"
+    if (!container || !currentProduct) return;
+
+    const skus = Array.isArray(currentProduct.skus)
+        ? currentProduct.skus
+        : [];
+
+    const availableSkus = skus
+        .map((sku, index) => ({ ...sku, originalIndex: index }))
+        .filter(sku => Number(sku.stock || 0) > 0);
+
+    if (!availableSkus.length) {
+        currentProduct._selectedSkuIndex = -1;
+
+        container.innerHTML = `
+            <p class="text-sm text-red-600 mt-5">
+                Produto indisponível no momento.
+            </p>
+        `;
+
+        updateTotal();
+        return;
+    }
+
+    const selectedSku = skus[skuIndex];
+
+    if (!selectedSku || Number(selectedSku.stock || 0) <= 0) {
+        skuIndex = availableSkus[0].originalIndex;
+    }
+
+    currentProduct._selectedSkuIndex = skuIndex;
+
+    const selectedPrice = Number(
+        skus[skuIndex].price ?? currentProduct.basePrice ?? 0
     );
 
+    container.innerHTML = `
+        <div class="mt-5">
+            <div class="flex items-center justify-between mb-3">
+                <h3 class="text-sm font-medium text-stone-700">
+                    Tamanho
+                </h3>
 
-  if (!container) return;
+                <span class="text-xs text-stone-400">
+                    ${Number(skus[skuIndex].stock)} disponíveis
+                </span>
+            </div>
 
+            <div class="flex flex-wrap gap-2">
+                ${availableSkus.map(sku => {
+                    const selected = sku.originalIndex === skuIndex;
 
-  if (
-    !currentProduct ||
-    !Array.isArray(currentProduct.skus)
-  ) {
+                    return `
+                        <button
+                            type="button"
+                            onclick="renderAttributes(${sku.originalIndex})"
+                            class="px-5 py-3 border rounded-lg text-sm font-medium transition-all ${
+                                selected
+                                    ? "bg-[#26211E] text-white border-[#26211E]"
+                                    : "border-stone-300 text-stone-700 hover:border-[#9E7960]"
+                            }"
+                        >
+                            ${String(sku.name || "Único").replace(/[&<>"']/g, "")}
+                        </button>
+                    `;
+                }).join("")}
+            </div>
 
-    container.innerHTML = "";
+            <input
+                type="radio"
+                name="sku-opt"
+                value="${selectedPrice}"
+                checked
+                hidden
+            >
+        </div>
+    `;
 
-    return;
-  }
-
-
-  const sku =
-    currentProduct.skus[skuIndex];
-
-
-  if (
-    !sku ||
-    !sku.attributes
-  ) {
-
-    container.innerHTML = "";
-
-    return;
-  }
-
-
-  const values =
-    Object.values(
-      sku.attributes
-    );
-
-
-  if (!values.length) {
-
-    container.innerHTML = "";
-
-    return;
-  }
-
-
-  container.innerHTML = `
-
-    <div class="mt-4">
-
-      <h3
-        class="
-          font-bold
-          text-xs
-          text-gray-500
-          uppercase
-          mb-2
-        "
-      >
-
-        Escolha uma opção
-
-      </h3>
-
-
-      <div class="flex flex-wrap gap-2">
-
-        ${values
-          .map(
-            (value, index) => `
-
-              <label class="cursor-pointer">
-
-                <input
-
-                  type="radio"
-
-                  name="selected-flavor"
-
-                  onchange="updateTotal()"
-
-                  value="${value}"
-
-                  class="peer hidden"
-
-                  ${
-                    index === 0
-                      ? "checked"
-                      : ""
-                  }
-
-                />
-
-
-                <div
-                  class="
-                    px-4
-                    py-2
-                    border
-                    rounded-full
-                    peer-checked:bg-red-600
-                    peer-checked:text-white
-                    transition-all
-                    text-sm
-                  "
-                >
-
-                  ${value}
-
-                </div>
-
-              </label>
-
-            `
-          )
-          .join("")}
-
-      </div>
-
-    </div>
-
-  `;
-
+    updateTotal();
 }
 
 
@@ -2517,104 +2392,87 @@ function resetMainQty() {
 
 }
 
-
-
 // ============================================================
 // ATUALIZAR TOTAL
 // ============================================================
 
 function updateTotal() {
+    if (!currentProduct) return;
 
-  const selectedSku =
-    document.querySelector(
-      'input[name="sku-opt"]:checked'
+    const skus = Array.isArray(currentProduct.skus)
+        ? currentProduct.skus
+        : [];
+
+    const skuIndex = currentProduct._selectedSkuIndex;
+
+    const selectedSku = skuIndex >= 0
+        ? skus[skuIndex]
+        : null;
+
+    const basePrice = Number(
+        selectedSku?.price ?? currentProduct.basePrice ?? 0
     );
 
+    const stock = selectedSku
+        ? Number(selectedSku.stock || 0)
+        : Infinity;
 
-  const qtyInput =
-    document.getElementById(
-      "main-qty"
+    const qtyInput = document.getElementById("main-qty");
+
+    let mainQty = Math.max(
+        1,
+        parseInt(qtyInput?.value || "1", 10) || 1
     );
 
+    if (Number.isFinite(stock)) {
+        mainQty = Math.min(mainQty, stock);
+    }
 
-  const mainQty =
-    qtyInput
-      ? Math.max(
-          1,
-          parseInt(
-            qtyInput.value || "1",
-            10
-          )
-        )
-      : 1;
+    if (qtyInput) {
+        qtyInput.value = mainQty;
+        qtyInput.max = Number.isFinite(stock) ? stock : "";
+    }
 
+    let modifiersTotal = 0;
 
-  let basePrice =
-    selectedSku
-
-      ? parseFloat(
-          selectedSku.value || "0"
-        )
-
-      : 0;
-
-
-  let modifiersTotal = 0;
-
-
-  document
-    .querySelectorAll(
-      ".modifier-qty"
-    )
-    .forEach((input) => {
-
-      const quantity =
-        parseInt(
-          input.value || "0",
-          10
+    document.querySelectorAll(".modifier-qty").forEach(input => {
+        const quantity = Math.max(
+            0,
+            parseInt(input.value || "0", 10) || 0
         );
 
+        const max = Number(input.max || 99);
+        const safeQuantity = Math.min(quantity, max);
 
-      const price =
-        parseFloat(
-          input.dataset.price || "0"
-        );
+        input.value = safeQuantity;
 
+        const price = Number(input.dataset.price || 0);
 
-      modifiersTotal +=
-        quantity * price;
-
+        modifiersTotal += safeQuantity * price;
     });
 
+    const finalTotal = (basePrice + modifiersTotal) * mainQty;
 
-  const finalTotal =
-    (basePrice + modifiersTotal) *
-    mainQty;
+    const formatPrice = value =>
+        Number(value).toLocaleString("pt-BR", {
+            style: "currency",
+            currency: "BRL"
+        });
 
+    const productPriceDisplay =
+        document.getElementById("detail-product-price");
 
-  const priceDisplay =
-    document.getElementById(
-      "detail-total-price"
-    );
+    if (productPriceDisplay) {
+        productPriceDisplay.textContent = formatPrice(basePrice);
+    }
 
+    const totalDisplay =
+        document.getElementById("detail-total-price");
 
-  if (priceDisplay) {
-
-    priceDisplay.innerText =
-      finalTotal.toLocaleString(
-        "pt-BR",
-        {
-          style: "currency",
-          currency: "BRL"
-        }
-      );
-
-  }
-
-};
-
-
-
+    if (totalDisplay) {
+        totalDisplay.textContent = formatPrice(finalTotal);
+    }
+}
 
 
 document.addEventListener("click", function (event) {
