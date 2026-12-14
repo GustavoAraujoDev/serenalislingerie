@@ -1629,36 +1629,34 @@
 
   <!-- DETALHES DO PRODUTO -->
 
-  <div id="details-section" class="hidden max-w-2xl mx-auto px-4 py-6">
+<div id="details-section" class="hidden max-w-5xl mx-auto px-4 py-6">
+
+  <button
+    onclick="switchTab('menu')"
+    class="text-xs font-medium text-[#555D78] bg-[#F0EFF3] hover:bg-[#E5E5ED] border border-[#DADCE6] mb-6 flex items-center gap-2 px-4 py-2 rounded-full transition-all"
+  >
+    ← Voltar
+  </button>
+
+  <div id="product-details-content"></div>
+
+  <div class="mt-8 border-t border-[#D7A89A]/40 pt-6 pb-4">
 
     <button
-      onclick="switchTab('menu')"
-      class="text-xs font-medium text-[#555D78] bg-[#F0EFF3] hover:bg-[#E5E5ED] border border-[#DADCE6] mb-6 flex items-center gap-2 px-4 py-2 rounded-full transition-all"
+      type="button"
+      id="btn-add-cart"
+      class="w-full bg-ifood-red text-white font-medium py-4 rounded-2xl shadow-sm hover:shadow-md transition-all flex justify-between px-6 items-center text-sm tracking-wide"
     >
-      ← Voltar
+      <span>Adicionar à Sacola</span>
+
+      <span id="detail-total-price" class="font-semibold">
+        R$ 0,00
+      </span>
     </button>
 
-    <div id="product-details-content"></div>
-
-    <div class="mt-8 border-t border-[#D7A89A]/40 pt-6">
-
-      <button
-        type="button"
-        id="btn-add-cart"
-        class="w-full bg-ifood-red text-white font-medium py-4 rounded-2xl shadow-sm hover:shadow-md transition-all flex justify-between px-6 items-center text-sm tracking-wide"
-      >
-
-        <span>Adicionar à Sacola</span>
-
-        <span id="detail-total-price" class="font-semibold">
-          R$ 0,00
-        </span>
-
-      </button>
-
-    </div>
-
   </div>
+
+</div>
 
 
   <!-- TABELA DE TAMANHOS — SERENALIS -->
