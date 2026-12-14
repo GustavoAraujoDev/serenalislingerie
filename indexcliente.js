@@ -1843,722 +1843,334 @@ function updateStoreVisualStatus(isClosed) {
 // DETALHES DO PRODUTO
 // ============================================================
 
+
 function openProductDetails(product) {
+    currentProduct = product;
+    switchTab("details");
 
-  if (!product) {
+    window.scrollTo({
+        top: 0,
+        behavior: "smooth"
+    });
 
-    console.error(
-      "Produto inválido."
+    const content = document.getElementById("product-details-content");
+
+    if (!content) {
+        console.error("Elemento product-details-content não encontrado.");
+        return;
+    }
+
+    // ==========================================
+    // IMAGENS: aceita array ou URL única
+    // ==========================================
+
+    const rawImages =
+        product.images ??
+        product.image ??
+        product.imageUrl ??
+        product.photo ??
+        "";
+
+    const images = (Array.isArray(rawImages) ? rawImages : [rawImages])
+        .filter(url => typeof url === "string" && url.trim() !== "")
+        .map(url => url.trim());
+
+    let selectedImage = 0;
+
+    // ==========================================
+    // CORES: identificadas pelo nome do produto
+    // ==========================================
+
+    const colorDefinitions = [
+        { name: "Preto", hex: "#171717", terms: ["preto", "black"] },
+        { name: "Branco", hex: "#FFFFFF", terms: ["branco", "white"] },
+        { name: "Nude", hex: "#D8B99D", terms: ["nude", "bege"] },
+        { name: "Vinho", hex: "#722F42", terms: ["vinho", "bordô", "bordo"] },
+        { name: "Vermelho", hex: "#B42332", terms: ["vermelho", "red"] },
+        { name: "Rosa", hex: "#E6A5B4", terms: ["rosa", "pink"] },
+        { name: "Azul", hex: "#426B9B", terms: ["azul", "blue"] },
+        { name: "Verde", hex: "#47745A", terms: ["verde", "green"] },
+        { name: "Marrom", hex: "#795548", terms: ["marrom", "brown"] },
+        { name: "Cinza", hex: "#888888", terms: ["cinza", "gray", "grey"] }
+    ];
+
+    const normalizedName = (product.name || "").toLowerCase();
+
+    const detectedColor = colorDefinitions.find(color =>
+        color.terms.some(term => normalizedName.includes(term))
     );
 
-    return;
-  }
+    const colorHTML = detectedColor
+        ? `
+            <div class="flex items-center gap-3 mt-5">
+                <span class="text-sm font-medium text-stone-600">Cor:</span>
 
-
-  currentProduct = product;
-
-
-  // Abre detalhes
-  switchTab("details");
-
-
-  window.scrollTo({
-    top: 0,
-    behavior: "instant"
-  });
-
-
-  const content =
-    document.getElementById(
-      "product-details-content"
-    );
-
-
-  if (!content) {
-
-    console.error(
-      "product-details-content não encontrado."
-    );
-
-    return;
-  }
-
-
-  // ========================================================
-  // SKUS
-  // ========================================================
-
-  const skusHTML =
-    (product.skus || [])
-      .map((sku, index) => {
-
-        const isOutOfStock =
-          Number(sku.stock) <= 0;
-
-
-        const skuDisplayName =
-          sku.name ||
-          `${sku.size || "Tamanho"}${
-            sku.color
-              ? " - " + sku.color
-              : ""
-          }`;
-
-
-        return `
-
-          <label
-            class="
-              flex-1
-              ${
-                isOutOfStock
-                  ? "opacity-50 cursor-not-allowed"
-                  : "cursor-pointer"
-              }
-            "
-          >
-
-            <input
-
-              type="radio"
-
-              name="sku-opt"
-
-              value="${Number(sku.price) || 0}"
-
-              class="peer hidden"
-
-              data-name="${skuDisplayName}"
-
-              data-stock="${Number(sku.stock) || 0}"
-
-              ${
-                index === 0 &&
-                !isOutOfStock
-                  ? "checked"
-                  : ""
-              }
-
-              ${
-                isOutOfStock
-                  ? "disabled"
-                  : ""
-              }
-
-              onchange="
-                if(typeof renderAttributes === 'function')
-                  renderAttributes(${index});
-
-                if(typeof updateTotal === 'function')
-                  updateTotal();
-
-                if(typeof resetMainQty === 'function')
-                  resetMainQty();
-              "
-
-            />
-
-
-            <div
-              class="
-                p-3
-                border
-                rounded-xl
-                text-center
-                peer-checked:border-rose-600
-                peer-checked:bg-rose-50
-                transition-all
-              "
-            >
-
-              <span
-                class="
-                  block
-                  font-bold
-                  text-xs
-                  uppercase
-                "
-              >
-
-                ${skuDisplayName}
-
-              </span>
-
-
-              <span
-                class="
-                  block
-                  text-xs
-                  text-stone-500
-                  font-normal
-                "
-              >
-
-                R$
-                ${Number(sku.price || 0).toFixed(2)}
-
-              </span>
-
-
-              ${
-                isOutOfStock
-
-                  ? `
+                <span class="flex items-center gap-2 text-sm text-stone-800">
                     <span
-                      class="
-                        text-[10px]
-                        text-rose-500
-                        font-bold
-                      "
-                    >
-                      ESGOTADO
-                    </span>
-                  `
-
-                  : ""
-              }
-
+                        class="w-5 h-5 rounded-full border border-stone-300 shadow-sm"
+                        style="background-color: ${detectedColor.hex}"
+                    ></span>
+                    ${detectedColor.name}
+                </span>
             </div>
+        `
+        : "";
 
-          </label>
+    // ==========================================
+    // GALERIA DE IMAGENS
+    // ==========================================
 
+    const galleryHTML = images.length > 0
+        ? `
+            <div class="flex flex-col gap-3">
+                <div class="flex gap-3 items-start">
+
+                    ${
+                        images.length > 1
+                            ? `
+                                <div class="flex flex-col gap-2 w-16 sm:w-20 shrink-0 max-h-[420px] overflow-y-auto pr-1">
+                                    ${images.map((url, index) => `
+                                        <button
+                                            type="button"
+                                            onclick="selectProductImage(${index})"
+                                            class="product-thumbnail border-2 rounded-lg overflow-hidden aspect-square transition-all ${
+                                                index === 0
+                                                    ? "border-[#9E7960]"
+                                                    : "border-transparent hover:border-stone-300"
+                                            }"
+                                            data-image-index="${index}"
+                                            aria-label="Ver imagem ${index + 1}"
+                                        >
+                                            <img
+                                                src="${url}"
+                                                alt="${product.name || "Produto"} - foto ${index + 1}"
+                                                class="w-full h-full object-cover"
+                                                loading="lazy"
+                                            >
+                                        </button>
+                                    `).join("")}
+                                </div>
+                            `
+                            : ""
+                    }
+
+                    <div class="flex-1 min-w-0 bg-[#F8F5F2] rounded-xl overflow-hidden">
+                        <img
+                            id="product-main-image"
+                            src="${images[0]}"
+                            alt="${product.name || "Produto"}"
+                            class="w-full aspect-square object-contain"
+                        >
+                    </div>
+                </div>
+            </div>
+        `
+        : `
+            <div class="w-full aspect-square rounded-xl bg-[#F8F5F2] flex flex-col items-center justify-center text-stone-400">
+                <i class="fa-regular fa-image text-4xl mb-3"></i>
+                <span class="text-sm">Imagem não disponível</span>
+            </div>
         `;
 
-      })
-      .join("");
+    // ==========================================
+    // TAMANHOS / SKUs
+    // ==========================================
 
+    const skus = Array.isArray(product.skus) ? product.skus : [];
 
-  // ========================================================
-  // MODIFICADORES
-  // ========================================================
+    const availableSkus = skus
+        .map((sku, index) => ({ ...sku, originalIndex: index }))
+        .filter(sku => Number(sku.stock || 0) > 0);
 
-  const modifiersHTML =
-    (product.modifiers || [])
-      .map((group, groupIndex) => {
+    const skuHTML = availableSkus.length > 0
+        ? `
+            <div class="mt-6">
+                <div class="flex items-center justify-between mb-3">
+                    <span class="text-sm font-medium text-stone-700">Tamanho</span>
+                    <span class="text-xs text-stone-400">Selecione uma opção</span>
+                </div>
 
-        if (
-          !group ||
-          !Array.isArray(group.items)
-        ) {
-          return "";
-        }
+                <div class="flex flex-wrap gap-2">
+                    ${availableSkus.map((sku, index) => {
+                        const size = sku.size || sku.name || "Único";
 
-
-        const activeItems =
-          group.items.filter(
-            (item) =>
-              item.status === "ACTIVE"
-          );
-
-
-        if (
-          activeItems.length === 0
-        ) {
-          return "";
-        }
-
-
-        const min =
-          Number(group.min) || 0;
-
-        const max =
-          Number(group.max) || 999;
-
-
-        return `
-
-          <div
-            class="
-              mt-6
-              border-t
-              pt-4
-            "
-          >
-
-            <div
-              class="
-                flex
-                justify-between
-                items-center
-                mb-3
-              "
-            >
-
-              <h3
-                class="
-                  font-bold
-                  text-xs
-                  text-gray-500
-                  uppercase
-                "
-              >
-
-                ${groupIndex + 2}.
-                ${group.name || "Opções"}
-
-              </h3>
-
-
-              <span
-                class="
-                  text-[10px]
-                  bg-gray-100
-                  px-2
-                  py-1
-                  rounded
-                  text-gray-400
-                "
-              >
-
-                Min: ${min}
-                /
-                Máx: ${max}
-
-              </span>
-
+                        return `
+                            <button
+                                type="button"
+                                onclick="renderAttributes(${sku.originalIndex})"
+                                class="sku-option min-w-12 px-4 py-3 border border-stone-300 rounded-lg text-sm font-medium hover:border-[#9E7960] transition-all"
+                                data-sku-index="${sku.originalIndex}"
+                                data-size="${size}"
+                                data-stock="${sku.stock}"
+                            >
+                                ${size}
+                            </button>
+                        `;
+                    }).join("")}
+                </div>
             </div>
+        `
+        : `
+            <p class="mt-5 text-sm text-red-600">
+                Produto indisponível no momento.
+            </p>
+        `;
 
+    // ==========================================
+    // MODIFICADORES
+    // ==========================================
 
-            <div class="space-y-2">
+    const modifierGroups = Array.isArray(product.modifiers)
+        ? product.modifiers
+        : [];
 
-              ${activeItems
-                .map((item) => {
+    const modifiersHTML = modifierGroups
+        .filter(group => Array.isArray(group.items) && group.items.some(item => item.status === "ACTIVE"))
+        .map((group, groupIndex) => {
+            const activeItems = group.items.filter(item => item.status === "ACTIVE");
 
-                  const itemSafeId =
-                    String(
-                      item.name || "item"
-                    )
-                      .replace(
-                        /\s+/g,
-                        "-"
-                      )
-                      .replace(
-                        /[^a-zA-Z0-9-_]/g,
-                        ""
-                      )
-                      .toLowerCase();
+            return `
+                <div class="mt-6 border-t border-stone-200 pt-5">
+                    <div class="flex items-center justify-between mb-3">
+                        <h3 class="font-medium text-stone-800">
+                            ${group.name || "Opções adicionais"}
+                        </h3>
 
-
-                  return `
-
-                    <div
-                      class="
-                        flex
-                        justify-between
-                        items-center
-                        p-3
-                        bg-gray-50
-                        rounded-xl
-                      "
-                    >
-
-                      <div>
-
-                        <span
-                          class="
-                            text-sm
-                            font-medium
-                            text-gray-700
-                          "
-                        >
-
-                          ${item.name}
-
+                        <span class="text-xs text-stone-400">
+                            ${group.min > 0 ? `Obrigatório · Mín. ${group.min}` : "Opcional"}
+                            ${group.max ? ` · Máx. ${group.max}` : ""}
                         </span>
-
-
-                        ${
-                          Number(item.price) > 0
-
-                            ? `
-
-                              <span
-                                class="
-                                  block
-                                  text-[10px]
-                                  text-gray-400
-                                "
-                              >
-
-                                +
-                                R$
-                                ${Number(item.price).toFixed(2)}
-
-                              </span>
-
-                            `
-
-                            : ""
-                        }
-
-                      </div>
-
-
-                      <div
-                        class="
-                          flex
-                          items-center
-                          gap-3
-                          bg-white
-                          rounded-lg
-                          border
-                          p-1
-                        "
-                      >
-
-                        <button
-                          type="button"
-                          onclick="
-                            updateModifierQty(
-                              '${groupIndex}',
-                              '${itemSafeId}',
-                              -1
-                            )
-                          "
-                          class="
-                            w-7
-                            h-7
-                            text-red-600
-                            font-bold
-                          "
-                        >
-
-                          -
-
-                        </button>
-
-
-                        <input
-
-                          type="number"
-
-                          id="mod-${groupIndex}-${itemSafeId}"
-
-                          value="0"
-
-                          data-price="${Number(item.price) || 0}"
-
-                          data-name="${item.name}"
-
-                          data-group="${group.name || ""}"
-
-                          data-max="${max}"
-
-                          class="
-                            modifier-qty
-                            w-6
-                            text-center
-                            text-sm
-                            font-bold
-                            border-none
-                            bg-transparent
-                          "
-
-                          readonly
-
-                        />
-
-
-                        <button
-                          type="button"
-                          onclick="
-                            updateModifierQty(
-                              '${groupIndex}',
-                              '${itemSafeId}',
-                              1
-                            )
-                          "
-                          class="
-                            w-7
-                            h-7
-                            text-red-600
-                            font-bold
-                          "
-                        >
-
-                          +
-
-                        </button>
-
-                      </div>
-
                     </div>
 
-                  `;
+                    <div class="space-y-3">
+                        ${activeItems.map((item, itemIndex) => `
+                            <div class="flex items-center justify-between gap-3">
+                                <div>
+                                    <p class="text-sm text-stone-700">${item.name}</p>
+                                    ${
+                                        Number(item.price || 0) > 0
+                                            ? `<span class="text-xs text-stone-500">+ R$ ${Number(item.price).toFixed(2).replace(".", ",")}</span>`
+                                            : ""
+                                    }
+                                </div>
 
-                })
-                .join("")}
+                                <div class="flex items-center gap-2">
+                                    <button
+                                        type="button"
+                                        onclick="updateModifierQty(${groupIndex}, ${itemIndex}, -1)"
+                                        class="w-8 h-8 rounded-full border border-stone-300 text-stone-600"
+                                    >−</button>
 
+                                    <span
+                                        id="modifier-qty-${groupIndex}-${itemIndex}"
+                                        class="w-5 text-center text-sm"
+                                    >0</span>
+
+                                    <button
+                                        type="button"
+                                        onclick="updateModifierQty(${groupIndex}, ${itemIndex}, 1)"
+                                        class="w-8 h-8 rounded-full border border-stone-300 text-stone-600"
+                                    >+</button>
+                                </div>
+                            </div>
+                        `).join("")}
+                    </div>
+                </div>
+            `;
+        }).join("");
+
+    // ==========================================
+    // CONTEÚDO PRINCIPAL
+    // ==========================================
+
+    content.innerHTML = `
+        <div class="space-y-6">
+
+            ${galleryHTML}
+
+            <div>
+                <h1 class="text-2xl font-semibold text-[#26211E] leading-tight">
+                    ${product.name || "Produto"}
+                </h1>
+
+                <p class="text-2xl font-semibold text-[#9E7960] mt-3">
+                    R$ ${Number(product.price || 0).toFixed(2).replace(".", ",")}
+                </p>
+
+                ${colorHTML}
+
+                <div class="mt-6">
+                    <h2 class="text-sm font-semibold text-stone-700 mb-2">
+                        Descrição
+                    </h2>
+
+                    <p class="text-sm text-stone-600 leading-7 whitespace-pre-line">
+                        ${product.description || "Sem descrição disponível."}
+                    </p>
+                </div>
             </div>
 
-          </div>
+            ${skuHTML}
 
-        `;
+            ${modifiersHTML}
 
-      })
-      .join("");
+            <div class="mt-6">
+                <div class="flex items-center justify-between">
+                    <span class="text-sm font-medium text-stone-700">
+                        Quantidade
+                    </span>
 
+                    <div class="flex items-center gap-4">
+                        <button
+                            type="button"
+                            onclick="updateQty(-1)"
+                            class="w-9 h-9 rounded-full border border-stone-300"
+                        >−</button>
 
-  // ========================================================
-  // HTML DOS DETALHES
-  // ========================================================
+                        <span id="main-qty" class="font-medium">1</span>
 
-  content.innerHTML = `
-
-    <div class="space-y-6 pb-20">
-
-
-      ${
-        product.images?.[0]
-
-          ? `
-
-            <img
-
-              src="${product.images[0]}"
-
-              alt="${product.name}"
-
-              class="
-                w-full
-                h-48
-                object-cover
-                rounded-xl
-                shadow-sm
-              "
-
-              onerror="
-                this.style.display='none';
-              "
-
-            />
-
-          `
-
-          : ""
-      }
-
-
-      <div>
-
-        <h2
-          class="
-            text-2xl
-            font-bold
-            text-gray-800
-          "
-        >
-
-          ${product.name}
-
-        </h2>
-
-
-        <p
-          class="
-            text-gray-500
-            text-sm
-            mt-1
-          "
-        >
-
-          ${product.description || ""}
-
-        </p>
-
-      </div>
-
-
-      <div>
-
-        <h3
-          class="
-            font-bold
-            text-xs
-            text-gray-500
-            uppercase
-            mb-3
-          "
-        >
-
-          1. Escolha o Tamanho
-
-        </h3>
-
-
-        <div class="flex gap-2">
-
-          ${skusHTML}
+                        <button
+                            type="button"
+                            onclick="updateQty(1)"
+                            class="w-9 h-9 rounded-full border border-stone-300"
+                        >+</button>
+                    </div>
+                </div>
+            </div>
 
         </div>
+    `;
 
-      </div>
+    // ==========================================
+    // INICIALIZAÇÃO
+    // ==========================================
 
+    window.selectProductImage = function(index) {
+        if (!images[index]) return;
 
-      <div id="sku-attributes-container"></div>
+        selectedImage = index;
 
+        const mainImage = document.getElementById("product-main-image");
 
-      <div id="modifiers-dynamic-container">
+        if (mainImage) {
+            mainImage.src = images[index];
+        }
 
-        ${modifiersHTML}
+        document.querySelectorAll(".product-thumbnail").forEach(button => {
+            const isSelected = Number(button.dataset.imageIndex) === index;
 
-      </div>
+            button.classList.toggle("border-[#9E7960]", isSelected);
+            button.classList.toggle("border-transparent", !isSelected);
+        });
+    };
 
-
-      <div
-        class="
-          flex
-          items-center
-          justify-between
-          pt-4
-          border-t
-        "
-      >
-
-        <span
-          class="
-            font-bold
-            text-gray-700
-          "
-        >
-
-          Quantidade do pedido
-
-        </span>
-
-
-        <div
-          class="
-            flex
-            items-center
-            gap-4
-            bg-gray-100
-            rounded-xl
-            p-1
-          "
-        >
-
-          <button
-            type="button"
-            onclick="updateQty('main-qty', -1)"
-            class="
-              w-10
-              h-10
-              bg-white
-              rounded-lg
-              shadow-sm
-              text-xl
-              font-bold
-            "
-          >
-
-            -
-
-          </button>
-
-
-          <input
-
-            type="number"
-
-            id="main-qty"
-
-            value="1"
-
-            class="
-              w-8
-              text-center
-              font-bold
-              bg-transparent
-              border-none
-            "
-
-            readonly
-
-          />
-
-
-          <button
-            type="button"
-            onclick="updateQty('main-qty', 1)"
-            class="
-              w-10
-              h-10
-              bg-white
-              rounded-lg
-              shadow-sm
-              text-xl
-              font-bold
-            "
-          >
-
-            +
-
-          </button>
-
-        </div>
-
-      </div>
-
-
-      <div class="pt-4">
-
-        <h3
-          class="
-            font-bold
-            text-xs
-            text-gray-500
-            uppercase
-            mb-2
-          "
-        >
-
-          Alguma observação?
-
-        </h3>
-
-
-        <textarea
-
-          id="product-note"
-
-          placeholder="Ex: Alguma observação..."
-
-          class="
-            w-full
-            p-3
-            bg-gray-50
-            border
-            border-gray-200
-            rounded-xl
-            text-sm
-            focus:ring-2
-            focus:ring-red-600
-            outline-none
-            resize-none
-          "
-
-          rows="3"
-
-        ></textarea>
-
-      </div>
-
-    </div>
-
-  `;
-
-
-  // Renderiza atributos
-  renderAttributes(0);
-
-
-  // Calcula preço
-  updateTotal();
-
+    if (availableSkus.length > 0) {
+        renderAttributes(availableSkus[0].originalIndex);
+    } else {
+        resetMainQty();
+        updateTotal();
+    }
 }
-
-
 
 
 // ============================================================
